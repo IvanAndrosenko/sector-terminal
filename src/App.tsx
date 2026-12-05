@@ -185,41 +185,32 @@ export default function App() {
 
   return (
     <div className="app is-play" onPointerDown={unlockAudio}>
-      <header className="top">
-        <button type="button" className="brand" onClick={() => { setPlaying(false); setPhase("title"); }}>
-          Sector Terminal
-        </button>
-        <div className="chamber-name">
-          <span>
-            Sector 0{level.sector} · {level.sectorName}
-          </span>
-          <strong>
-            {String(index + 1).padStart(2, "0")} {level.name}
-          </strong>
-        </div>
-        <div className="meters">
-          <span>TURN {String(state.turn).padStart(2, "0")}/{String(level.maxTurns).padStart(2, "0")}</span>
-          {state.energy !== null && <span>CHG {String(state.energy).padStart(2, "0")}</span>}
-          <span>
-            {state.robot.dir} {String.fromCharCode(65 + state.robot.x)}
-            {state.robot.y + 1}
-          </span>
-          {state.hasKey && <span>KEY</span>}
-          {state.armor && <span>ARMOR</span>}
-          {state.spring > 0 && <span>SPRING {state.spring}</span>}
-          {state.cutter > 0 && <span>CUTTER {state.cutter}</span>}
-          {state.turbo > 0 && <span>TURBO {state.turbo}</span>}
-          {state.tongs === "ready" && <span>TONGS</span>}
-          {state.tongs === "holding" && <span>HOLDING</span>}
-        </div>
-        <button type="button" onClick={() => { setPlaying(false); setPhase("index"); }}>
-          Index
-        </button>
-      </header>
-
       <div className="workspace">
         <section className="stage-col">
-          <Field level={level} state={state} showGhost={ghost} />
+          <Field
+            level={level}
+            state={state}
+            showGhost={ghost}
+            heading={`${String(index + 1).padStart(2, "0")} ${level.name}`}
+            onIndex={() => {
+              setPlaying(false);
+              setPhase("index");
+            }}
+          />
+          <p className="status-line">
+            Turn {String(state.turn).padStart(2, "0")}/{String(level.maxTurns).padStart(2, "0")}
+            {" · "}
+            {state.robot.dir} {String.fromCharCode(65 + state.robot.x)}
+            {state.robot.y + 1}
+            {state.energy !== null && ` · CHG ${state.energy}`}
+            {state.hasKey && " · KEY"}
+            {state.armor && " · ARMOR"}
+            {state.spring > 0 && ` · SPRING ${state.spring}`}
+            {state.cutter > 0 && ` · CUTTER ${state.cutter}`}
+            {state.turbo > 0 && ` · TURBO ${state.turbo}`}
+            {state.tongs === "ready" && " · TONGS"}
+            {state.tongs === "holding" && " · HOLDING"}
+          </p>
           <article className="brief">
             <p className="kicker">Chamber log</p>
             <p>{level.briefing}</p>
@@ -259,6 +250,7 @@ export default function App() {
           )}
         </section>
         <Memory
+          key={level.id}
           level={level}
           state={state}
           authored={authored}

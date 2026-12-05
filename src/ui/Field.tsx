@@ -10,10 +10,14 @@ export function Field({
   level,
   state,
   showGhost,
+  heading,
+  onIndex,
 }: {
   level: Level;
   state: TurnState;
   showGhost: boolean;
+  heading: string;
+  onIndex: () => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [cell, setCell] = useState(46);
@@ -39,6 +43,13 @@ export function Field({
 
   return (
     <div className="field" ref={stageRef}>
+      <div className="schematic-bar">
+        <span>Schematics</span>
+        <strong>{heading}</strong>
+        <button type="button" onClick={onIndex}>
+          Index
+        </button>
+      </div>
       <div className="sheet" style={style}>
         <div className="col-labels" style={{ gridTemplateColumns: `22px repeat(${level.width}, var(--cell))` }}>
           <span />
@@ -83,7 +94,18 @@ export function Field({
                 ]
                   .filter(Boolean)
                   .join(" ");
-                return <div key={id} className={className} title={cellName(pos)} />;
+                return (
+                  <div key={id} className={className} title={cellName(pos)}>
+                    {kind === "laser" && <span className={`beam ${beamAxis(level, x, y)}`} />}
+                    {kind === "key" && keyed && (
+                      <span className="access">
+                        <small>Access</small>
+                        <i />
+                      </span>
+                    )}
+                    {kind === "gate" && !open && <span className="lock" />}
+                  </div>
+                );
               }),
             )}
             {state.blocks.map((block) => (
@@ -102,11 +124,16 @@ export function Field({
                 <div className={`actor ghost ${faceClass(ghost.robot.dir)}`} style={posStyle(ghost.robot)} />
               )}
             <div className={`actor unit ${faceClass(state.robot.dir)}`} style={posStyle(state.robot)}>
-              <svg viewBox="0 0 100 100" aria-hidden="true">
-                <polygon points="16,18 86,50 16,82" />
-              </svg>
+              <span className="chevron" />
+              <span className="body" />
             </div>
           </div>
+        </div>
+        <div className="col-labels bottom" style={{ gridTemplateColumns: `22px repeat(${level.width}, var(--cell))` }}>
+          <span />
+          {Array.from({ length: level.width }, (_, x) => (
+            <span key={x}>{String.fromCharCode(65 + x)}</span>
+          ))}
         </div>
       </div>
     </div>
@@ -115,4 +142,13 @@ export function Field({
 
 function posStyle(pos: { x: number; y: number }): CSSProperties {
   return { "--x": pos.x, "--y": pos.y } as CSSProperties;
+}
+
+function beamAxis(level: Level, x: number, y: number): string {
+  const laser = (cx: number, cy: number) => level.grid[cy]?.[cx] === "laser";
+  const horizontal = laser(x - 1, y) || laser(x + 1, y);
+  const vertical = laser(x, y - 1) || laser(x, y + 1);
+  if (horizontal && !vertical) return "axis-h";
+  if (vertical && !horizontal) return "axis-v";
+  return "axis-both";
 }

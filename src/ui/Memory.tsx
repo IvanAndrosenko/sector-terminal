@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Cmd, Cond, DiskId, Level, Slot, TurnState } from "../game/types.ts";
 import { upcomingSlot } from "../game/engine.ts";
 
@@ -6,7 +7,7 @@ const COMMANDS: { cmd: Cmd; glyph: string; name: string }[] = [
   { cmd: "TURN_L", glyph: "↺", name: "Turn left" },
   { cmd: "TURN_R", glyph: "↻", name: "Turn right" },
   { cmd: "WAIT", glyph: "⧗", name: "Wait" },
-  { cmd: "ACTION", glyph: "⚙", name: "Action" },
+  { cmd: "ACTION", glyph: "⚙", name: "Take" },
 ];
 
 const COND_NAME: Record<Cond["type"], string> = {
@@ -64,19 +65,44 @@ export function Memory({
 }) {
   const next = upcomingSlot(level, state);
   const shown = live ? state.disks : authored;
+  const [focus, setFocus] = useState<DiskId>("A");
+  const slots = shown[focus];
+  const used = slots.filter((entry) => entry.cmd || entry.cond).length;
+  const led = state.outcome === "ERROR" ? "fault" : state.outcome === "WIN" ? "win" : playing ? "run" : "idle";
 
   return (
     <aside className="memory">
-      <div className="memory-head">
-        <span>Program memory</span>
-        <button type="button" className="texty" onClick={onMute} aria-pressed={muted}>
-          {muted ? "Muted" : "Sound"}
+      <div className="drive-row">
+        <div className={`leds ${led}`} aria-hidden="true">
+          <i className="red" />
+          <i className="amber" />
+          <i className="green" />
+        </div>
+        <button
+          type="button"
+          className={`drive ${focus === "A" ? "is-active" : ""}`}
+          onClick={() => setFocus("A")}
+        >
+          <span className="shutter" />
+          <span className="letter">A</span>
+          <span className="lines" />
+        </button>
+        <button
+          type="button"
+          className={`drive ${focus === "B" ? "is-active" : ""}`}
+          disabled={level.slotsB === 0}
+          onClick={() => setFocus("B")}
+        >
+          <span className="shutter" />
+          <span className="letter">B</span>
+          <span className="lines" />
         </button>
       </div>
 
+      <h2>Program memory</h2>
       <Disk
-        id="A"
-        slots={shown.A}
+        id={focus}
+        slots={slots}
         selected={selected}
         next={next}
         executed={state.executed}
@@ -84,30 +110,18 @@ export function Memory({
         onSelect={onSelect}
         locked={live}
       />
-      {level.slotsB > 0 && (
-        <Disk
-          id="B"
-          slots={shown.B}
-          selected={selected}
-          next={next}
-          executed={state.executed}
-          fault={state.outcome === "ERROR"}
-          onSelect={onSelect}
-          locked={live}
-        />
-      )}
 
       <div className="palette" aria-label="Instructions">
         {COMMANDS.map((command) => (
           <button
             key={command.cmd}
             type="button"
-            className="cmd"
-            disabled={live || !selected}
+            className={`cmd tone-${tone(command.cmd)}`}
+            disabled={live || !selected || selected.disk !== focus}
             onClick={() => onCommand(command.cmd)}
           >
             <b>{command.glyph}</b>
-            {command.name}
+            <small>{command.name}</small>
           </button>
         ))}
       </div>
@@ -138,43 +152,68 @@ export function Memory({
           : "Select a socket, then an instruction. Click it again to clear."}
       </p>
 
-      <div className="transport">
+      <div className="load-row">
+        <button type="button" onClick={() => setFocus("A")}>
+          Load disk
+        </button>
+        <button type="button" onClick={() => setFocus("B")} disabled={level.slotsB === 0}>
+          Disk B
+        </button>
         <button type="button" className="run" onClick={onCompile}>
           {playing ? "Stop" : "Compile & run"}
         </button>
-        <button type="button" onClick={onBack} disabled={playing}>
-          Step −1
+      </div>
+
+      <div className="step-row">
+        <label>
+          Step back
+          <button type="button" onClick={onBack} disabled={playing}>
+            {"<<"}
+          </button>
+        </label>
+        <label>
+          Step fwd
+          <button type="button" onClick={onStep} disabled={playing || state.outcome !== "RUNNING"}>
+            {">>"}
+          </button>
+        </label>
+        <div className="speed-box">
+          <span>Speed</span>
+          <div className="speeds" role="group" aria-label="Simulation speed">
+            {(
+              [
+                [1, "1×"],
+                [2, "2×"],
+                [0, "Instant"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={speed === value}
+                className={speed === value ? "is-on" : ""}
+                onClick={() => onSpeed(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="memory-foot">
+        <button type="button" className={ghost ? "is-on" : ""} aria-pressed={ghost} onClick={onGhost}>
+          Ghost
         </button>
-        <button type="button" onClick={onStep} disabled={playing || state.outcome !== "RUNNING"}>
-          Step +1
+        <button type="button" onClick={onMute} aria-pressed={muted}>
+          {muted ? "Muted" : "Sound"}
         </button>
         <button type="button" onClick={onReset}>
           Reset
         </button>
+        <span>
+          Memory: {used}/{slots.length} slots
+        </span>
       </div>
-
-      <div className="speeds" role="group" aria-label="Simulation speed">
-        {(
-          [
-            [1, "1×"],
-            [2, "2×"],
-            [0, "Instant"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={speed === value}
-            className={speed === value ? "is-on" : ""}
-            onClick={() => onSpeed(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <button type="button" className={`preview-toggle ${ghost ? "is-on" : ""}`} aria-pressed={ghost} onClick={onGhost}>
-        Ghost preview {ghost ? "on" : "off"}
-      </button>
 
       <div className="terminal" aria-live="polite">
         <p className={state.outcome === "ERROR" ? "bad" : state.outcome === "WIN" ? "good" : ""}>
@@ -217,11 +256,7 @@ function Disk({
   locked: boolean;
 }) {
   return (
-    <section className={`floppy ${locked ? "is-locked" : ""}`}>
-      <header>
-        <span className="shutter" />
-        <strong>DISK {id}</strong>
-      </header>
+    <section className={locked ? "is-locked" : ""} aria-label={`Disk ${id}`}>
       <div className="sockets">
         {slots.map((entry, index) => {
           const on = selected?.disk === id && selected.index === index;
@@ -231,13 +266,13 @@ function Disk({
             <button
               key={`${id}-${index}`}
               type="button"
-              className={`socket ${on ? "is-on" : ""} ${isNext ? "is-next" : ""} ${isBad ? "is-bad" : ""}`}
+              className={`socket ${entry.cmd ? `tone-${tone(entry.cmd)}` : ""} ${on ? "is-on" : ""} ${isNext ? "is-next" : ""} ${isBad ? "is-bad" : ""}`}
               onClick={() => onSelect(id, index)}
               aria-pressed={on}
               aria-label={`Disk ${id} socket ${index + 1}`}
             >
               <small>{String(index + 1).padStart(2, "0")}</small>
-              <b>{entry.cmd ? glyph(entry.cmd) : "·"}</b>
+              <b className={entry.cmd ? `tone-${tone(entry.cmd)}` : ""}>{entry.cmd ? glyph(entry.cmd) : ""}</b>
               {entry.cond && <em>{COND_NAME[entry.cond.type]}</em>}
             </button>
           );
@@ -245,6 +280,12 @@ function Disk({
       </div>
     </section>
   );
+}
+
+function tone(cmd: Cmd): string {
+  if (cmd === "MOVE") return "move";
+  if (cmd === "WAIT") return "wait";
+  return "turn";
 }
 
 function glyph(cmd: Cmd): string {

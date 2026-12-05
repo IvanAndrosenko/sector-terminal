@@ -1,301 +1,315 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { playSound, unlockAudio, type SoundName } from "./game/audio.ts";
-import { decide } from "./game/engine.ts";
+import { playTone, unlockAudio } from "./game/audio.ts";
+import { bootSim, padSlots, runInstant, stepBack, stepForward, viewOf, type Sim } from "./game/engine.ts";
 import { LEVELS } from "./game/levels.ts";
-import { createState, reduce, type Action, type State } from "./game/reduce.ts";
-import { loadSave, writeSave } from "./game/save.ts";
-import type { Note } from "./game/types.ts";
-import { Stage } from "./ui/Board.tsx";
-import { Drive } from "./ui/Drive.tsx";
-import { Ending, RoomList, TitleScreen } from "./ui/Screens.tsx";
+import type { DiskId, Level, Slot } from "./game/types.ts";
+import { Field } from "./ui/Field.tsx";
+import { Memory } from "./ui/Memory.tsx";
+import { ChamberIndex, TitleScreen } from "./ui/Screens.tsx";
 
-const NOTE_SOUND: Record<Note, SoundName | null> = {
-  idle: null,
-  step: "step",
-  turn: "turn",
-  hop: "hop",
-  push: "push",
-  use: "use",
-  wait: "wait",
-  bonk: "bonk",
-  fizzle: "fizzle",
-  fall: "fall",
-  caught: "caught",
-};
+type Phase = "title" | "index" | "play";
+type Speed = 0 | 1 | 2;
 
-function effects(prev: State, next: State, action: Action) {
-  if (action.type === "program") playSound("slot", prev.muted);
-  if (action.type === "power" && prev.powered !== next.powered) playSound("power", prev.muted);
-  if (action.type === "mute") return;
-  if (action.type !== "tick" && action.type !== "beat") return;
-  if (next.world.tick === prev.world.tick) return;
-  if (next.world.outcome === "won") {
-    playSound("win", prev.muted);
-    return;
+const SAVE_KEY = "sector-terminal-save";
+
+function loadSave(): { cleared: string[]; muted: boolean } {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return { cleared: [], muted: false };
+    const data = JSON.parse(raw) as { cleared?: unknown; muted?: unknown };
+    return {
+      cleared: Array.isArray(data.cleared)
+        ? data.cleared.filter((item): item is string => typeof item === "string")
+        : [],
+      muted: data.muted === true,
+    };
+  } catch {
+    return { cleared: [], muted: false };
   }
-  const note = next.world.lastNote;
-  if (!note) return;
-  const sound = NOTE_SOUND[note];
-  if (sound) playSound(sound, prev.muted);
+}
+
+function blank(level: Level): Record<DiskId, Slot[]> {
+  return { A: padSlots([], level.slotsA), B: padSlots([], level.slotsB) };
+}
+
+function firstOpen(cleared: string[]): number {
+  const index = LEVELS.findIndex((level) => !cleared.includes(level.id));
+  return index === -1 ? 0 : index;
 }
 
 export default function App() {
-  const [state, setState] = useState(() => createState(loadSave()));
-  const ref = useRef(state);
-  const [paintedGen, setPaintedGen] = useState(state.generation);
-  const snap = paintedGen !== state.generation;
+  const save = loadSave();
+  const [phase, setPhase] = useState<Phase>("title");
+  const [index, setIndex] = useState(0);
+  const [authored, setAuthored] = useState<Record<DiskId, Slot[]>>(() => blank(LEVELS[0]));
+  const [sim, setSim] = useState<Sim>(() => bootSim(LEVELS[0], blank(LEVELS[0])));
+  const [selected, setSelected] = useState<{ disk: DiskId; index: number } | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<Speed>(1);
+  const [ghost, setGhost] = useState(true);
+  const [hint, setHint] = useState<0 | 1 | 2>(0);
+  const [cleared, setCleared] = useState<string[]>(save.cleared);
+  const [muted, setMuted] = useState(save.muted);
+  const mutedRef = useRef(muted);
 
-  const dispatch = useCallback((action: Action) => {
-    const prev = ref.current;
-    const next = reduce(prev, action);
-    if (next === prev) return;
-    effects(prev, next, action);
-    ref.current = next;
-    setState(next);
+  const level = LEVELS[index] ?? LEVELS[0];
+  const state = viewOf(sim);
+  const auto = playing && state.outcome === "RUNNING";
+  if (state.outcome === "WIN" && !cleared.includes(level.id)) {
+    setCleared((current) => (current.includes(level.id) ? current : [...current, level.id]));
+  }
+
+  useEffect(() => {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ cleared, muted }));
+  }, [cleared, muted]);
+
+  useEffect(() => {
+    if (!auto) return;
+    const delay = speed === 2 ? 320 : 700;
+    const timer = window.setTimeout(() => {
+      setSim((current) => stepForward(level, current));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [auto, state.turn, speed, level]);
+
+  useEffect(() => {
+    if (state.turn === 0) return;
+    if (state.outcome === "WIN") playTone("win", mutedRef.current);
+    else if (state.outcome === "ERROR") playTone("fault", mutedRef.current);
+    else playTone("tick", mutedRef.current);
+  }, [state.turn, state.log, state.outcome]);
+
+  const openLevel = useCallback((next: number) => {
+    const room = LEVELS[next];
+    if (!room) return;
+    const fresh = blank(room);
+    setIndex(next);
+    setAuthored(fresh);
+    setSim(bootSim(room, fresh));
+    setSelected(null);
+    setPlaying(false);
+    setHint(0);
+    setPhase("play");
   }, []);
 
-  useEffect(() => {
-    writeSave({ cleared: state.cleared, muted: state.muted });
-  }, [state.cleared, state.muted]);
+  function updateSlot(disk: DiskId, socket: number, patch: Partial<Slot>) {
+    if (sim.cursor > 0) return;
+    setPlaying(false);
+    setAuthored((current) => {
+      const next = {
+        A: current.A.map((entry) => ({ ...entry })),
+        B: current.B.map((entry) => ({ ...entry })),
+      };
+      const target = next[disk][socket];
+      if (!target) return current;
+      next[disk][socket] = { ...target, ...patch };
+      setSim(bootSim(level, next));
+      return next;
+    });
+    playTone("click", muted);
+  }
 
-  useEffect(() => {
-    if (paintedGen === state.generation) return;
-    const id = requestAnimationFrame(() => setPaintedGen(state.generation));
-    return () => cancelAnimationFrame(id);
-  }, [paintedGen, state.generation]);
+  function compile() {
+    const fresh = bootSim(level, authored);
+    if (speed === 0) {
+      setSim(runInstant(level, fresh));
+      setPlaying(false);
+      return;
+    }
+    setSim(fresh);
+    setPlaying(true);
+  }
 
-  useEffect(() => {
-    if (state.world.outcome !== "reboot") return;
-    const id = window.setTimeout(() => dispatch({ type: "respawn" }), 1100);
-    return () => window.clearTimeout(id);
-  }, [state.world.outcome, state.world.tick, dispatch]);
-
-  useEffect(() => {
-    if (!state.toast) return;
-    const id = state.toast.id;
-    const timer = window.setTimeout(() => dispatch({ type: "dismiss-toast", id }), 3400);
-    return () => window.clearTimeout(timer);
-  }, [state.toast, dispatch]);
-
-  useEffect(() => {
-    let frame = 0;
-    let last = performance.now();
-    let acc = 0;
-    const loop = (now: number) => {
-      const dt = Math.min(48, now - last);
-      last = now;
-      const current = ref.current;
-      const running =
-        current.phase === "play" &&
-        current.powered &&
-        current.world.outcome === "play" &&
-        !document.hidden;
-      const ring = document.getElementById("beat-ring");
-      if (running) {
-        acc += dt;
-        const interval = current.slow ? 1180 : 760;
-        if (acc >= interval) {
-          acc -= interval;
-          dispatch({ type: "tick" });
-        }
-        ring?.style.setProperty("--p", String(Math.min(1, acc / interval)));
-      } else {
-        acc = 0;
-        ring?.style.setProperty("--p", "0");
-      }
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
-  }, [dispatch]);
+  function onHint() {
+    if (hint === 0) {
+      setHint(1);
+      return;
+    }
+    if (hint === 1) {
+      setPlaying(false);
+      setAuthored({ A: level.solution.A.map((entry) => ({ ...entry })), B: level.solution.B.map((entry) => ({ ...entry })) });
+      setSim(bootSim(level, level.solution));
+      setHint(2);
+    }
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat) return;
-      const current = ref.current;
-      if (current.phase !== "play") return;
+      if (event.repeat || phase !== "play") return;
       if (event.code === "Space") {
         event.preventDefault();
-        dispatch({ type: "power" });
-      } else if (event.code === "KeyB") {
-        dispatch({ type: "beat" });
-      } else if (event.code === "KeyR") {
-        dispatch({ type: "reset" });
-      } else if (event.code === "KeyH") {
-        dispatch({ type: "hint" });
-      } else if (event.code === "KeyM") {
-        dispatch({ type: "mute" });
-      } else if (event.code === "Escape") {
-        if (current.powered) dispatch({ type: "power" });
-      } else if (
-        event.code === "ArrowUp" ||
-        event.code === "ArrowDown" ||
-        event.code === "ArrowLeft" ||
-        event.code === "ArrowRight" ||
-        event.code === "KeyW" ||
-        event.code === "KeyA" ||
-        event.code === "KeyS" ||
-        event.code === "KeyD"
-      ) {
+        if (playing && viewOf(sim).outcome === "RUNNING") setPlaying(false);
+        else compile();
+      } else if (event.code === "ArrowRight") {
         event.preventDefault();
-        dispatch({
-          type: "toast",
-          text: "No joystick on this model. Pip only reads floppies.",
-        });
+        setPlaying(false);
+        setSim((current) => stepForward(level, current));
+      } else if (event.code === "ArrowLeft") {
+        event.preventDefault();
+        setPlaying(false);
+        setSim((current) => stepBack(current));
+      } else if (event.code === "KeyR") {
+        setPlaying(false);
+        setSim(bootSim(level, authored));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dispatch]);
+  });
 
-  if (state.phase === "title") {
+  if (phase === "title") {
     return (
       <div className="app" onPointerDown={unlockAudio}>
         <TitleScreen
-          cleared={state.cleared}
-          onStart={() => dispatch({ type: "continue" })}
-          onRooms={() => dispatch({ type: "rooms" })}
+          cleared={cleared}
+          onStart={() => openLevel(firstOpen(cleared))}
+          onIndex={() => setPhase("index")}
         />
       </div>
     );
   }
 
-  if (state.phase === "rooms") {
+  if (phase === "index") {
     return (
       <div className="app" onPointerDown={unlockAudio}>
-        <RoomList
-          cleared={state.cleared}
-          onPlay={(index) => dispatch({ type: "play", index })}
-          onBack={() => dispatch({ type: "title" })}
+        <ChamberIndex
+          cleared={cleared}
+          onPlay={openLevel}
+          onBack={() => setPhase("title")}
         />
       </div>
     );
   }
 
-  if (state.phase === "ending") {
-    return (
-      <div className="app" onPointerDown={unlockAudio}>
-        <Ending onTitle={() => dispatch({ type: "title" })} />
-      </div>
-    );
-  }
-
-  const level = LEVELS[state.levelIndex];
-  const decision = decide(level, state.program, state.world);
-  const abbr = decision.action ? abbrOf(decision.action) : "--";
-  const room = String(state.levelIndex + 1).padStart(2, "0");
+  const last = index >= LEVELS.length - 1;
 
   return (
-    <div className="app is-playing" onPointerDown={unlockAudio}>
-      <header className="topbar">
-        <button type="button" className="brand" onClick={() => dispatch({ type: "title" })}>
-          Otherwise
+    <div className="app is-play" onPointerDown={unlockAudio}>
+      <header className="top">
+        <button type="button" className="brand" onClick={() => { setPlaying(false); setPhase("title"); }}>
+          Sector Terminal
         </button>
-        <div className="room-title">
-          <span className="room-kicker">Room {room}</span>
-          <strong>{level.name}</strong>
+        <div className="chamber-name">
+          <span>
+            Sector 0{level.sector} · {level.sectorName}
+          </span>
+          <strong>
+            {String(index + 1).padStart(2, "0")} {level.name}
+          </strong>
         </div>
-        <div className="top-actions">
-          {state.falls > 0 && <span className="falls">{state.falls} reboot{state.falls === 1 ? "" : "s"}</span>}
-          <button type="button" className="minor" onClick={() => dispatch({ type: "hint" })}>
-            {state.hint === 0 ? "Hint" : state.hint === 1 ? "Explain" : "Hint"}
-          </button>
-          <button
-            type="button"
-            className="minor"
-            aria-pressed={state.muted}
-            onClick={() => dispatch({ type: "mute" })}
-          >
-            {state.muted ? "Muted" : "Sound"}
-          </button>
-          <button type="button" className="minor" onClick={() => dispatch({ type: "reset" })}>
-            Reset
-          </button>
-          <button type="button" className="minor" onClick={() => dispatch({ type: "rooms" })}>
-            Rooms
-          </button>
+        <div className="meters">
+          <span>TURN {String(state.turn).padStart(2, "0")}/{String(level.maxTurns).padStart(2, "0")}</span>
+          {state.energy !== null && <span>CHG {String(state.energy).padStart(2, "0")}</span>}
+          <span>
+            {state.robot.dir} {String.fromCharCode(65 + state.robot.x)}
+            {state.robot.y + 1}
+          </span>
+          {state.hasKey && <span>KEY</span>}
+          {state.armor && <span>ARMOR</span>}
+          {state.spring > 0 && <span>SPRING {state.spring}</span>}
+          {state.cutter > 0 && <span>CUTTER {state.cutter}</span>}
+          {state.turbo > 0 && <span>TURBO {state.turbo}</span>}
+          {state.tongs === "ready" && <span>TONGS</span>}
+          {state.tongs === "holding" && <span>HOLDING</span>}
         </div>
+        <button type="button" onClick={() => { setPlaying(false); setPhase("index"); }}>
+          Index
+        </button>
       </header>
 
-      <div className="layout">
-        <section className="stage-wrap">
-          <Stage world={state.world} level={level} snap={snap} abbr={abbr} standby={!state.powered}>
-            {state.world.outcome === "reboot" && (
-              <div className="banner" role="status">
-                {state.world.lastNote === "caught"
-                  ? "The sweeper got there first. Rebooting."
-                  : state.world.lastNote === "fall"
-                    ? "The floor wasn't there. Rebooting."
-                    : "Rebooting."}
-              </div>
-            )}
-            {state.world.outcome === "won" && (
-              <div className="overlay">
-                <div className="card" role="dialog" aria-labelledby="clear-title">
-                  <p className="kicker">Room {room}</p>
-                  <h2 id="clear-title">{state.levelIndex === LEVELS.length - 1 ? "The dock" : "Room clear"}</h2>
-                  <p>
-                    {state.levelIndex === LEVELS.length - 1
-                      ? "The bay door was already open."
-                      : "Pip is through. The program can stay or be written again."}
-                  </p>
-                  <div className="screen-actions">
-                    <button type="button" className="primary" onClick={() => dispatch({ type: "next" })}>
-                      {state.levelIndex === LEVELS.length - 1 ? "Step outside" : "Next room"}
-                    </button>
-                    <button type="button" className="minor" onClick={() => dispatch({ type: "reset" })}>
+      <div className="workspace">
+        <section className="stage-col">
+          <Field level={level} state={state} showGhost={ghost} />
+          <article className="brief">
+            <p className="kicker">Chamber log</p>
+            <p>{level.briefing}</p>
+          </article>
+          {state.outcome !== "RUNNING" && (
+            <div className="stamp-wrap">
+              <div className={`stamp ${state.outcome === "WIN" ? "good" : "bad"}`} role="dialog">
+                <p className="kicker">{state.outcome === "WIN" ? "Chamber clear" : "Fault"}</p>
+                <h2>{state.log}</h2>
+                {state.outcome === "WIN" ? (
+                  <div className="row">
+                    {last ? (
+                      <button type="button" className="run" onClick={() => setPhase("index")}>
+                        Chamber index
+                      </button>
+                    ) : (
+                      <button type="button" className="run" onClick={() => openLevel(index + 1)}>
+                        Next chamber
+                      </button>
+                    )}
+                    <button type="button" onClick={() => { setPlaying(false); setSim(bootSim(level, authored)); }}>
                       Replay
                     </button>
                   </div>
-                </div>
+                ) : (
+                  <div className="row">
+                    <button type="button" onClick={() => { setPlaying(false); setSim((current) => stepBack(current)); }}>
+                      Step −1
+                    </button>
+                    <button type="button" onClick={() => { setPlaying(false); setSim(bootSim(level, authored)); }}>
+                      Reset
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </Stage>
-          <article className="log">
-            <p className="kicker">Maintenance log · room {room}</p>
-            <p>{level.log}</p>
-          </article>
+            </div>
+          )}
         </section>
-        <Drive
+        <Memory
           level={level}
-          program={state.program}
-          decision={decision}
-          powered={state.powered}
-          slow={state.slow}
-          hint={state.hint}
-          selected={state.selected}
-          onProgram={(program) => dispatch({ type: "program", program })}
-          onSelect={(disk) => dispatch({ type: "select", disk })}
-          onPower={() => dispatch({ type: "power" })}
-          onBeat={() => dispatch({ type: "beat" })}
-          onSlow={() => dispatch({ type: "slow" })}
+          state={state}
+          authored={authored}
+          live={sim.cursor > 0}
+          selected={selected}
+          onSelect={(disk, socket) => setSelected({ disk, index: socket })}
+          onCommand={(cmd) => {
+            if (!selected) return;
+            const current = authored[selected.disk][selected.index];
+            updateSlot(selected.disk, selected.index, {
+              cmd: current?.cmd === cmd ? null : cmd,
+            });
+          }}
+          onCond={(cond) => {
+            if (!selected) return;
+            updateSlot(selected.disk, selected.index, {
+              cond: cond === "none" ? null : cond === "every" ? { type: "every", n: 2 } : { type: cond },
+            });
+          }}
+          onCompile={() => {
+            if (auto) setPlaying(false);
+            else compile();
+          }}
+          onStep={() => {
+            setPlaying(false);
+            setSim((current) => stepForward(level, current));
+          }}
+          onBack={() => {
+            setPlaying(false);
+            setSim((current) => stepBack(current));
+          }}
+          onReset={() => {
+            setPlaying(false);
+            setSim(bootSim(level, authored));
+          }}
+          playing={auto}
+          speed={speed}
+          onSpeed={setSpeed}
+          ghost={ghost}
+          onGhost={() => setGhost((value) => !value)}
+          hint={hint}
+          onHint={onHint}
+          muted={muted}
+          onMute={() =>
+            setMuted((value) => {
+              mutedRef.current = !value;
+              return !value;
+            })
+          }
         />
       </div>
-
-      {state.toast && (
-        <div className="toast" role="status">
-          {state.toast.text}
-        </div>
-      )}
     </div>
   );
-}
-
-function abbrOf(action: NonNullable<ReturnType<typeof decide>["action"]>): string {
-  switch (action) {
-    case "step":
-      return "ST";
-    case "left":
-      return "TL";
-    case "right":
-      return "TR";
-    case "hop":
-      return "HP";
-    case "push":
-      return "PS";
-    case "use":
-      return "US";
-    case "wait":
-      return "WT";
-  }
 }

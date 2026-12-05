@@ -1,106 +1,116 @@
 export type Dir = "N" | "E" | "S" | "W";
 
-export type TileKind =
+export type Cmd = "MOVE" | "TURN_L" | "TURN_R" | "WAIT" | "ACTION";
+
+export type DiskId = "A" | "B";
+
+export type Cond =
+  | { type: "obstacle" }
+  | { type: "key" }
+  | { type: "mark" }
+  | { type: "always" }
+  | { type: "every"; n: number };
+
+export type Slot = { cmd: Cmd | null; cond: Cond | null };
+
+export type Item = "armor" | "spring" | "cutter" | "turbo" | "tongs" | "cell";
+
+export type Cell =
+  | "wall"
   | "floor"
-  | "wall"
   | "pit"
-  | "exit"
+  | "oil"
+  | "goal"
+  | "mark"
+  | "key"
+  | "gate"
+  | "switch"
   | "plate"
-  | "door"
-  | "red"
-  | "blue";
+  | "cache"
+  | "fragile"
+  | "laser"
+  | "overwrite";
 
-export type Sensor =
-  | "wall"
-  | "pit"
-  | "crate"
-  | "plate"
-  | "red"
-  | "blue"
-  | "enemy"
-  | "always";
-
-export type ActionName =
-  | "step"
-  | "left"
-  | "right"
-  | "hop"
-  | "push"
-  | "use"
-  | "wait";
-
-export type DiskId =
-  | "wall"
-  | "pit"
-  | "crate"
-  | "plate"
-  | "red"
-  | "blue"
-  | "enemy"
-  | "always"
-  | "step"
-  | "left"
-  | "right"
-  | "hop"
-  | "push"
-  | "use"
-  | "wait";
-
-export type SlotId = "if1" | "if2" | "then1" | "elif1" | "then2" | "else";
-
-export type Program = Record<SlotId, DiskId | null>;
+export type Outcome = "RUNNING" | "WIN" | "ERROR";
 
 export type Pos = { x: number; y: number };
 
-export type Note =
-  | "idle"
-  | "step"
-  | "turn"
-  | "hop"
-  | "push"
-  | "use"
-  | "wait"
-  | "bonk"
-  | "fizzle"
-  | "fall"
-  | "caught";
-
-export type Outcome = "play" | "won" | "reboot";
-
-export type Crate = { id: number; x: number; y: number };
-
 export type Enemy = {
   id: string;
-  path: Pos[];
-  index: number;
+  x: number;
+  y: number;
+  dir: Dir;
+  loop: Cmd[];
+  pc: number;
 };
 
-export type World = {
-  width: number;
-  height: number;
-  tiles: TileKind[][];
-  robot: { x: number; y: number; facing: Dir };
-  crates: Crate[];
+export type TurnState = {
+  turn: number;
+  robot: { x: number; y: number; dir: Dir };
+  activeDisk: DiskId;
+  slotIndex: Record<DiskId, number>;
+  disks: Record<DiskId, Slot[]>;
+  hasKey: boolean;
+  keyPos: Pos | null;
+  openGates: string[];
+  switchesOn: boolean;
+  bridged: string[];
+  lasersDisabled: boolean;
+  energy: number | null;
+  armor: boolean;
+  spring: number;
+  cutter: number;
+  turbo: number;
+  tongs: "none" | "ready" | "holding";
+  blocks: Pos[];
+  takenCaches: string[];
+  goneFragile: string[];
   enemies: Enemy[];
-  doorsOpen: boolean;
-  plateSpent: boolean;
-  spentPads: string[];
-  plugs: string[];
   outcome: Outcome;
-  lastNote: Note | null;
-  tick: number;
+  log: string;
+  executed: { disk: DiskId; index: number } | null;
+  failAt: Pos | null;
 };
 
-export type LevelDef = {
+export type Level = {
   id: string;
   name: string;
-  log: string;
+  sector: 1 | 2 | 3 | 4 | 5;
+  sectorName: string;
+  briefing: string;
   hint: string;
-  rows: string[];
-  facing: Dir;
-  disks: DiskId[];
-  slots: SlotId[];
-  hintDisks: DiskId[];
-  solution: Partial<Record<SlotId, DiskId>>;
-  enemies?: { id: string; path: Pos[]; start: number }[];
+  width: number;
+  height: number;
+  grid: Cell[][];
+  start: { x: number; y: number; dir: Dir };
+  goal: Pos;
+  maxTurns: number;
+  energy: number | null;
+  slotsA: number;
+  slotsB: number;
+  conds: Cond["type"][];
+  mustKey: boolean;
+  pits: Pos[];
+  oils: Pos[];
+  marks: Pos[];
+  lasers: { x: number; y: number; phase: "even" | "odd" | "always" }[];
+  caches: { x: number; y: number; item: Item }[];
+  gates: { x: number; y: number; opensWith: "key" | "switch" | "plate" }[];
+  switches: Pos[];
+  plates: Pos[];
+  fragile: Pos[];
+  overwrites: { x: number; y: number; slot: number; cmd: Cmd; cond: Cond | null }[];
+  bridgeOnSwitch: boolean;
+  lasersOnSwitch: boolean;
+  key: Pos | null;
+  blocks: Pos[];
+  enemies: { x: number; y: number; dir: Dir; loop: Cmd[] }[];
+  gear: {
+    armor: boolean;
+    spring: number;
+    cutter: number;
+    turbo: number;
+    tongs: "none" | "ready";
+  };
+  solution: { A: Slot[]; B: Slot[] };
 };

@@ -1,66 +1,47 @@
 import { LEVELS } from "../game/levels.ts";
-import { isUnlocked } from "../game/reduce.ts";
-import { PipSprite } from "./Board.tsx";
 
 export function TitleScreen({
   cleared,
   onStart,
-  onRooms,
+  onIndex,
 }: {
   cleared: string[];
   onStart: () => void;
-  onRooms: () => void;
+  onIndex: () => void;
 }) {
   const done = cleared.length;
-  const finished = done >= LEVELS.length;
   return (
-    <main className="screen title-screen">
-      <p className="kicker">Night shift · archive sublevel</p>
-      <h1>Otherwise</h1>
-      <div className="diorama" aria-hidden="true">
-        <div className="tile wall" />
-        <div className="tile floor alt" />
-        <div className="tile floor">
-          <div className="actor robot demo">
-            <PipSprite facing="E" abbr="--" fx="idle" tick={0} />
-          </div>
-        </div>
-        <div className="tile floor alt" />
-        <div className="tile exit">
-          <span className="moon" />
-        </div>
-        <div className="tile wall" />
-      </div>
-      <p className="deck">
-        Pip is a floor robot with an empty joystick port and a working floppy drive. You don't walk
-        Pip. You slot a condition and an action, and the drive runs that program every beat.
+    <main className="screen">
+      <p className="kicker">Remote systems operator</p>
+      <h1>Sector Terminal</h1>
+      <p className="lede">
+        The unit does not take a joystick. You load finite command loops onto DISK A and DISK B,
+        then compile. Each turn runs one socket and advances the pointer. Step back rewinds the
+        chamber, because every tick is deterministic.
       </p>
-      <ol className="teach">
-        <li>Drag a disk into a slot, or click it and then the slot.</li>
-        <li>If the condition is true, Pip does the first action. Otherwise, Pip does the else.</li>
-        <li>Switch the power off whenever you need to think. Nothing moves while it is off.</li>
+      <ol>
+        <li>Fill the sockets. Empty sockets wait.</li>
+        <li>Compile & run, or step one turn at a time.</li>
+        <li>A condition on a socket can hand that turn to the other disk.</li>
       </ol>
-      <div className="screen-actions">
-        <button type="button" className="primary" onClick={onStart}>
-          {finished ? "Run the shift again" : done > 0 ? "Continue the shift" : "Start the shift"}
+      <div className="row">
+        <button type="button" className="run" onClick={onStart}>
+          {done > 0 ? "Continue" : "Open chamber 01"}
         </button>
-        <button type="button" className="minor" onClick={onRooms}>
-          Room list
+        <button type="button" onClick={onIndex}>
+          Chamber index
         </button>
       </div>
       {done > 0 && (
-        <p className="progress-note">
-          {finished ? "The dock is open." : `${done} of ${LEVELS.length} rooms cleared.`}
+        <p className="quiet">
+          {done} of {LEVELS.length} chambers clear.
         </p>
       )}
-      <p className="credit">
-        An original top-down puzzle. The floppy-program idea is in honor of Else Walker.
-      </p>
     </main>
   );
 }
 
-export function RoomList({
+export function ChamberIndex({
   cleared,
   onPlay,
   onBack,
@@ -69,58 +50,46 @@ export function RoomList({
   onPlay: (index: number) => void;
   onBack: () => void;
 }) {
+  const sectors = [1, 2, 3, 4, 5] as const;
   return (
-    <main className="screen rooms-screen">
-      <p className="kicker">Room list</p>
-      <h1>The sublevel</h1>
-      <p className="deck">Rooms open in order. A cleared room stays open.</p>
-      <div className="room-grid">
-        {LEVELS.map((level, index) => {
-          const open = isUnlocked(cleared, index);
-          const done = cleared.includes(level.id);
-          return (
-            <button
-              key={level.id}
-              type="button"
-              className={`room-card ${done ? "is-done" : ""}`}
-              disabled={!open}
-              onClick={() => onPlay(index)}
-            >
-              <span className="room-num">{String(index + 1).padStart(2, "0")}</span>
-              <span className="room-name">{level.name}</span>
-              <span className="room-state">{!open ? "Sealed" : done ? "Clear" : "Open"}</span>
-            </button>
-          );
-        })}
-      </div>
-      <button type="button" className="minor" onClick={onBack}>
+    <main className="screen">
+      <p className="kicker">Chamber index</p>
+      <h1>Sectors</h1>
+      {sectors.map((sector) => {
+        const rooms = LEVELS.map((level, index) => ({ level, index })).filter(
+          (entry) => entry.level.sector === sector,
+        );
+        if (rooms.length === 0) return null;
+        return (
+          <section key={sector} className="sector-block">
+            <h2>
+              0{sector} {rooms[0]?.level.sectorName}
+            </h2>
+            <div className="index-grid">
+              {rooms.map(({ level, index }) => {
+                const open = index === 0 || cleared.includes(LEVELS[index - 1]?.id ?? "");
+                const clear = cleared.includes(level.id);
+                return (
+                  <button
+                    key={level.id}
+                    type="button"
+                    disabled={!open}
+                    className={clear ? "is-clear" : ""}
+                    onClick={() => onPlay(index)}
+                  >
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <strong>{level.name}</strong>
+                    <em>{!open ? "Sealed" : clear ? "Clear" : "Open"}</em>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+      <button type="button" onClick={onBack}>
         Back
       </button>
-    </main>
-  );
-}
-
-export function Ending({ onTitle }: { onTitle: () => void }) {
-  return (
-    <main className="screen ending-screen">
-      <div className="sky" aria-hidden="true">
-        <div className="moon-big" />
-      </div>
-      <div className="ending-copy">
-        <p className="kicker">Loading dock</p>
-        <h1>Outside</h1>
-        <p>
-          The dock door is up. Cold air comes in, and the moon is sitting on the lot like a coin.
-        </p>
-        <p>Pip's program has no next line.</p>
-        <p>Outside does not need one.</p>
-        <div className="ending-pip" aria-hidden="true">
-          <PipSprite facing="N" abbr="--" fx="idle" tick={0} />
-        </div>
-        <button type="button" className="primary" onClick={onTitle}>
-          Clock in again
-        </button>
-      </div>
     </main>
   );
 }

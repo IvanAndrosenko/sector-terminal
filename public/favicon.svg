@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="4" fill="#2a303a"/>
+  <rect x="7" y="4" width="18" height="6" rx="1" fill="#c5ccd6"/>
+  <rect x="6" y="12" width="20" height="14" rx="1" fill="#f3ead8"/>
+  <rect x="6" y="27" width="20" height="3" fill="#e15a3a"/>
+  <text x="16" y="22" text-anchor="middle" font-family="ui-monospace,monospace" font-size="7" fill="#1d1a16">IF</text>
+</svg>

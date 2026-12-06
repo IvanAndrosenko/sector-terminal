@@ -257,12 +257,9 @@ export default function App() {
           live={sim.cursor > 0}
           selected={selected}
           onSelect={(disk, socket) => setSelected({ disk, index: socket })}
-          onCommand={(cmd) => {
-            if (!selected) return;
-            const current = authored[selected.disk][selected.index];
-            updateSlot(selected.disk, selected.index, {
-              cmd: current?.cmd === cmd ? null : cmd,
-            });
+          onCommand={(disk, socket, cmd) => {
+            updateSlot(disk, socket, { cmd });
+            setSelected({ disk, index: socket });
           }}
           onCond={(cond) => {
             if (!selected) return;

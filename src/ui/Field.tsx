@@ -70,6 +70,11 @@ export function Field({
         </button>
       </div>
       <div className="diorama" ref={stageRef}>
+        <div className="backdrop-bot" aria-hidden="true">
+          <span className="antenna" />
+          <span className="head" />
+          <span className="torso" />
+        </div>
         <div className="iso-scene" style={style}>
           {tiles.map(({ x, y, kind }) => {
             const pos = { x, y };

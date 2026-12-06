@@ -47,7 +47,7 @@ export function Memory({
   live: boolean;
   selected: { disk: DiskId; index: number } | null;
   onSelect: (disk: DiskId, index: number) => void;
-  onCommand: (cmd: Cmd) => void;
+  onCommand: (disk: DiskId, index: number, cmd: Cmd | null) => void;
   onCond: (cond: Cond["type"] | "none") => void;
   onCompile: () => void;
   onStep: () => void;
@@ -82,20 +82,20 @@ export function Memory({
           type="button"
           className={`drive ${focus === "A" ? "is-active" : ""}`}
           onClick={() => setFocus("A")}
+          aria-label="Disk A"
         >
-          <span className="shutter" />
-          <span className="letter">A</span>
-          <span className="lines" />
+          <span className="metal"><span className="window" /></span>
+          <span className="label-card"><i /><i /><i /></span>
         </button>
         <button
           type="button"
           className={`drive ${focus === "B" ? "is-active" : ""}`}
           disabled={level.slotsB === 0}
           onClick={() => setFocus("B")}
+          aria-label="Disk B"
         >
-          <span className="shutter" />
-          <span className="letter">B</span>
-          <span className="lines" />
+          <span className="metal"><span className="window" /></span>
+          <span className="label-card"><i /><i /><i /></span>
         </button>
       </div>
 
@@ -107,24 +107,15 @@ export function Memory({
         next={next}
         executed={state.executed}
         fault={state.outcome === "ERROR"}
-        onSelect={onSelect}
         locked={live}
+        onCycle={(index) => {
+          if (live) return;
+          onSelect(focus, index);
+          const order: (Cmd | null)[] = [null, "MOVE", "TURN_L", "TURN_R", "WAIT", "ACTION"];
+          const at = order.indexOf(slots[index]?.cmd ?? null);
+          onCommand(focus, index, order[(at + 1) % order.length] ?? null);
+        }}
       />
-
-      <div className="palette" aria-label="Instructions">
-        {COMMANDS.map((command) => (
-          <button
-            key={command.cmd}
-            type="button"
-            className={`cmd tone-${tone(command.cmd)}`}
-            disabled={live || !selected || selected.disk !== focus}
-            onClick={() => onCommand(command.cmd)}
-          >
-            <b>{command.glyph}</b>
-            <small>{command.name}</small>
-          </button>
-        ))}
-      </div>
 
       {level.conds.length > 0 && (
         <div className="conds">
@@ -147,9 +138,7 @@ export function Memory({
       )}
 
       <p className="lock-note">
-        {live
-          ? "Reset to edit the disks. Step back rewinds the run."
-          : "Select a socket, then an instruction. Click it again to clear."}
+        {live ? "Reset to edit the disks." : "Click a socket to change its instruction."}
       </p>
 
       <div className="load-row">
@@ -160,7 +149,7 @@ export function Memory({
           Disk B
         </button>
         <button type="button" className="run" onClick={onCompile}>
-          {playing ? "Stop" : "Compile & run"}
+          {playing ? "Stop" : ">>>  Compile & run  >>>"}
         </button>
       </div>
 
@@ -177,28 +166,26 @@ export function Memory({
             {">>"}
           </button>
         </label>
-        <div className="speed-box">
-          <span>Speed</span>
-          <div className="speeds" role="group" aria-label="Simulation speed">
-            {(
-              [
-                [1, "1×"],
-                [2, "2×"],
-                [0, "Instant"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={speed === value}
-                className={speed === value ? "is-on" : ""}
-                onClick={() => onSpeed(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <label className="speed-box">
+          Speed
+          <input
+            type="range"
+            min={0}
+            max={2}
+            step={1}
+            aria-label="Simulation speed"
+            value={speed === 1 ? 0 : speed === 2 ? 1 : 2}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              onSpeed(value === 0 ? 1 : value === 1 ? 2 : 0);
+            }}
+          />
+          <span className="speed-labels">
+            <i>1×</i>
+            <i>2×</i>
+            <i>Instant</i>
+          </span>
+        </label>
       </div>
       <div className="memory-foot">
         <button type="button" className={ghost ? "is-on" : ""} aria-pressed={ghost} onClick={onGhost}>
@@ -243,8 +230,8 @@ function Disk({
   next,
   executed,
   fault,
-  onSelect,
   locked,
+  onCycle,
 }: {
   id: DiskId;
   slots: Slot[];
@@ -252,8 +239,8 @@ function Disk({
   next: { disk: DiskId; index: number } | null;
   executed: { disk: DiskId; index: number } | null;
   fault: boolean;
-  onSelect: (disk: DiskId, index: number) => void;
   locked: boolean;
+  onCycle: (index: number) => void;
 }) {
   return (
     <section className={locked ? "is-locked" : ""} aria-label={`Disk ${id}`}>
@@ -267,12 +254,15 @@ function Disk({
               key={`${id}-${index}`}
               type="button"
               className={`socket ${entry.cmd ? `tone-${tone(entry.cmd)}` : ""} ${on ? "is-on" : ""} ${isNext ? "is-next" : ""} ${isBad ? "is-bad" : ""}`}
-              onClick={() => onSelect(id, index)}
+              onClick={() => onCycle(index)}
               aria-pressed={on}
               aria-label={`Disk ${id} socket ${index + 1}`}
             >
-              <small>{String(index + 1).padStart(2, "0")}</small>
-              <b className={entry.cmd ? `tone-${tone(entry.cmd)}` : ""}>{entry.cmd ? glyph(entry.cmd) : ""}</b>
+              <b className={entry.cmd ? `tone-${tone(entry.cmd)}` : ""}>
+                <span>[</span>
+                {entry.cmd === "ACTION" ? "Take" : entry.cmd ? glyph(entry.cmd) : " "}
+                <span>]</span>
+              </b>
               {entry.cond && <em>{COND_NAME[entry.cond.type]}</em>}
             </button>
           );

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cellName, isBridged, laserActive, tick } from "../game/engine.ts";
 import type { Dir, Level, TurnState } from "../game/types.ts";
 
@@ -20,17 +20,19 @@ export function Field({
   onIndex: () => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const [cell, setCell] = useState(46);
+  const [tw, setTw] = useState(52);
 
   useEffect(() => {
     const node = stageRef.current;
     if (!node) return;
     const measure = () => {
-      const width = node.clientWidth - 36;
-      const height = node.clientHeight - 36;
-      if (width < 40 || height < 40) return;
-      const size = Math.floor(Math.min(width / level.width, height / level.height));
-      setCell(Math.max(28, Math.min(58, size)));
+      const width = node.clientWidth - 28;
+      const height = node.clientHeight - 8;
+      if (width < 80 || height < 80) return;
+      const span = level.width + level.height;
+      const byWidth = width / (span * 0.52);
+      const byHeight = height / (span * 0.24 + 0.55);
+      setTw(Math.max(30, Math.min(74, Math.floor(Math.min(byWidth, byHeight)))));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -38,117 +40,158 @@ export function Field({
     return () => observer.disconnect();
   }, [level.width, level.height]);
 
+  const th = tw / 2;
+  const floorLift = Math.max(8, Math.round(tw * 0.16));
+  const wallLift = Math.max(18, Math.round(tw * 0.5));
+  const originX = (level.height - 1) * (tw / 2);
+  const sceneW = (level.width + level.height) * (tw / 2) + tw;
+  const sceneH = (level.width + level.height) * (th / 2) + wallLift + th;
   const ghost = showGhost && state.outcome === "RUNNING" ? tick(level, state) : null;
-  const style = { "--cell": `${cell}px` } as CSSProperties;
+
+  const style = {
+    "--tw": `${tw}px`,
+    "--th": `${th}px`,
+    "--floor": `${floorLift}px`,
+    "--wall": `${wallLift}px`,
+    width: sceneW,
+    height: sceneH,
+  } as CSSProperties;
+
+  const tiles = level.grid.flatMap((row, y) => row.map((kind, x) => ({ x, y, kind })));
+  tiles.sort((a, b) => a.x + a.y - (b.x + b.y));
 
   return (
-    <div className="field" ref={stageRef}>
+    <div className="field">
       <div className="schematic-bar">
-        <span>Schematics</span>
+        <span>Retro Schematics</span>
         <strong>{heading}</strong>
         <button type="button" onClick={onIndex}>
           Index
         </button>
       </div>
-      <div className="sheet" style={style}>
-        <div className="col-labels" style={{ gridTemplateColumns: `22px repeat(${level.width}, var(--cell))` }}>
-          <span />
-          {Array.from({ length: level.width }, (_, x) => (
-            <span key={x}>{String.fromCharCode(65 + x)}</span>
-          ))}
-        </div>
-        <div className="sheet-body">
-          <div className="row-labels">
-            {Array.from({ length: level.height }, (_, y) => (
-              <span key={y}>{y + 1}</span>
-            ))}
-          </div>
-          <div
-            className="grid"
-            style={{ gridTemplateColumns: `repeat(${level.width}, var(--cell))` }}
-            role="img"
-            aria-label={`${level.name}. Unit at ${cellName(state.robot)}, facing ${state.robot.dir}.`}
-          >
-            {level.grid.map((row, y) =>
-              row.map((kind, x) => {
-                const pos = { x, y };
-                const id = `${x},${y}`;
-                const open = state.openGates.includes(id);
-                const bridged = kind === "pit" && isBridged(state, pos);
-                const hot = kind === "laser" && laserActive(level, state, pos);
-                const taken = kind === "cache" && state.takenCaches.includes(id);
-                const cut = kind === "fragile" && state.goneFragile.includes(id);
-                const keyed = kind === "key" && state.keyPos;
-                const fail = state.failAt?.x === x && state.failAt?.y === y;
-                const ghostFail = ghost?.failAt?.x === x && ghost?.failAt?.y === y;
-                const className = [
-                  "cell",
-                  kind,
-                  open ? "is-open" : "",
-                  bridged ? "is-bridged" : "",
-                  hot ? "is-hot" : "",
-                  taken || cut ? "is-clear" : "",
-                  !keyed && kind === "key" ? "is-clear" : "",
-                  fail || ghostFail ? "is-fail" : "",
-                  level.goal.x === x && level.goal.y === y ? "is-goal" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ");
-                return (
-                  <div key={id} className={className} title={cellName(pos)}>
-                    {kind === "laser" && <span className={`beam ${beamAxis(level, x, y)}`} />}
-                    {kind === "key" && keyed && (
-                      <span className="access">
-                        <small>Access</small>
-                        <i />
-                      </span>
-                    )}
-                    {kind === "gate" && !open && <span className="lock" />}
-                  </div>
-                );
-              }),
-            )}
-            {state.blocks.map((block) => (
-              <div key={`b-${block.x}-${block.y}`} className="actor block" style={posStyle(block)} />
-            ))}
-            {state.enemies.map((enemy) => (
-              <div key={enemy.id} className={`actor sentry ${faceClass(enemy.dir)}`} style={posStyle(enemy)}>
-                <i />
+      <div className="diorama" ref={stageRef}>
+        <div className="iso-scene" style={style}>
+          {tiles.map(({ x, y, kind }) => {
+            const pos = { x, y };
+            const id = `${x},${y}`;
+            const open = state.openGates.includes(id);
+            const bridged = kind === "pit" && isBridged(state, pos);
+            const hot = kind === "laser" && laserActive(level, state, pos);
+            const taken = kind === "cache" && state.takenCaches.includes(id);
+            const cut = kind === "fragile" && state.goneFragile.includes(id);
+            const keyed = kind === "key" && state.keyPos;
+            const wall = kind === "wall" || (kind === "fragile" && !cut);
+            const lip = wall && (y === level.height - 1 || x === level.width - 1);
+            const lift = wall && !lip ? wallLift : floorLift;
+            const left = (x - y) * (tw / 2) + originX;
+            const top = (x + y) * (th / 2);
+            const className = [
+              "iso",
+              wall && !lip ? "is-wall" : "is-floor",
+              lip ? "is-lip" : "",
+              kind,
+              open ? "is-open" : "",
+              bridged ? "is-bridged" : "",
+              hot ? "is-hot" : "",
+              taken || cut || (kind === "key" && !keyed) ? "is-clear" : "",
+              level.goal.x === x && level.goal.y === y ? "is-goal" : "",
+              state.failAt?.x === x && state.failAt?.y === y ? "is-fail" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <div
+                key={id}
+                className={className}
+                title={cellName(pos)}
+                style={{ left, top, height: th + lift, zIndex: (x + y) * 2 + (wall ? 1 : 0) }}
+              >
+                <span className="cap" />
+                <span className="west" />
+                <span className="east" />
+                {kind === "laser" && <span className={`beam ${beamAxis(level, x, y)}`} />}
+                {kind === "key" && keyed && <span className="crystal" />}
+                {kind === "gate" && !open && <span className="lock" />}
+                {kind === "cache" && !taken && <span className="cache-box" />}
               </div>
-            ))}
-            {ghost &&
-              state.outcome === "RUNNING" &&
-              (ghost.robot.x !== state.robot.x ||
-                ghost.robot.y !== state.robot.y ||
-                ghost.robot.dir !== state.robot.dir) && (
-                <div className={`actor ghost ${faceClass(ghost.robot.dir)}`} style={posStyle(ghost.robot)} />
-              )}
-            <div className={`actor unit ${faceClass(state.robot.dir)}`} style={posStyle(state.robot)}>
-              <span className="chevron" />
-              <span className="body" />
-            </div>
-          </div>
-        </div>
-        <div className="col-labels bottom" style={{ gridTemplateColumns: `22px repeat(${level.width}, var(--cell))` }}>
-          <span />
-          {Array.from({ length: level.width }, (_, x) => (
-            <span key={x}>{String.fromCharCode(65 + x)}</span>
+            );
+          })}
+          {state.blocks.map((block) => (
+            <Marker key={`b-${block.x}-${block.y}`} x={block.x} y={block.y} tw={tw} th={th} originX={originX} className="prop crate" />
           ))}
+          {state.enemies.map((enemy) => (
+            <Marker
+              key={enemy.id}
+              x={enemy.x}
+              y={enemy.y}
+              tw={tw}
+              th={th}
+              originX={originX}
+              className={`prop sentry ${faceClass(enemy.dir)}`}
+            />
+          ))}
+          {ghost &&
+            (ghost.robot.x !== state.robot.x ||
+              ghost.robot.y !== state.robot.y ||
+              ghost.robot.dir !== state.robot.dir) && (
+              <Marker
+                x={ghost.robot.x}
+                y={ghost.robot.y}
+                tw={tw}
+                th={th}
+                originX={originX}
+                className={`prop bot ghost ${faceClass(ghost.robot.dir)}`}
+              />
+            )}
+          <Marker
+            x={state.robot.x}
+            y={state.robot.y}
+            tw={tw}
+            th={th}
+            originX={originX}
+            className={`prop bot ${faceClass(state.robot.dir)}`}
+          >
+            <span className="antenna" />
+            <span className="head" />
+            <span className="torso" />
+          </Marker>
         </div>
       </div>
     </div>
   );
 }
 
-function posStyle(pos: { x: number; y: number }): CSSProperties {
-  return { "--x": pos.x, "--y": pos.y } as CSSProperties;
+function Marker({
+  x,
+  y,
+  tw,
+  th,
+  originX,
+  className,
+  children,
+}: {
+  x: number;
+  y: number;
+  tw: number;
+  th: number;
+  originX: number;
+  className: string;
+  children?: ReactNode;
+}) {
+  const left = (x - y) * (tw / 2) + originX;
+  const top = (x + y) * (th / 2);
+  return (
+    <div className={className} style={{ left, top, zIndex: (x + y) * 2 + 2 }}>
+      {children}
+    </div>
+  );
 }
 
 function beamAxis(level: Level, x: number, y: number): string {
   const laser = (cx: number, cy: number) => level.grid[cy]?.[cx] === "laser";
   const horizontal = laser(x - 1, y) || laser(x + 1, y);
   const vertical = laser(x, y - 1) || laser(x, y + 1);
-  if (horizontal && !vertical) return "axis-h";
-  if (vertical && !horizontal) return "axis-v";
+  if (horizontal && !vertical) return "axis-x";
+  if (vertical && !horizontal) return "axis-y";
   return "axis-both";
 }

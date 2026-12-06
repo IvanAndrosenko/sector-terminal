@@ -223,7 +223,7 @@ export const LEVELS: Level[] = [
     briefing:
       "The unit has no joystick. Load MOVE into every socket on DISK A. Empty sockets are WAIT. Compile, then run. The loop repeats until the goal or a fault.",
     hint: "Four MOVE instructions. The goal is four tiles east.",
-    rows: ["#######", "#@...G#", "#######"],
+    rows: ["#######", "#.#...#", "#.....#", "#@...G#", "#.....#", "#...#.#", "#######"],
     maxTurns: 6,
     slotsA: 4,
     solution: { A: [MOVE, MOVE, MOVE, MOVE] },
@@ -235,7 +235,7 @@ export const LEVELS: Level[] = [
     briefing:
       "A blank socket waits one turn. This chamber is a right-hand corridor: two steps, turn right, and let the loop repeat.",
     hint: "DISK A: MOVE, MOVE, TURN R, and leave the last socket empty.",
-    rows: ["#####", "#@..#", "###.#", "#G..#", "#####"],
+    rows: ["#######", "#.....#", "#.@..##", "#.##..#", "#.G...#", "#...#.#", "#######"],
     maxTurns: 12,
     slotsA: 4,
     solution: { A: [MOVE, MOVE, RIGHT] },
@@ -247,7 +247,7 @@ export const LEVELS: Level[] = [
     briefing:
       "ACTION on the access point takes the key. ACTION facing the gate opens it. MOVE into a closed gate faults as BLOCKED.",
     hint: "MOVE, ACTION, ACTION, MOVE, MOVE. Take the key before you try the gate.",
-    rows: ["######", "#@KDG#", "######"],
+    rows: ["#######", "#..#..#", "#..#..#", "#@KDG.#", "#..#..#", "#..#..#", "#######"],
     maxTurns: 7,
     slotsA: 5,
     mustKey: true,
@@ -260,7 +260,7 @@ export const LEVELS: Level[] = [
     briefing:
       "A socket can carry a condition. KEY on the last socket of DISK A means: if the unit is holding the key, run DISK B this turn instead, and stay on B.",
     hint: "A: MOVE, MOVE, ACTION, and a KEY branch with no command. B: MOVE, TURN R, MOVE, MOVE, TURN R, MOVE.",
-    rows: ["######", "#@.K.#", "####.#", "#.G..#", "######"],
+    rows: ["#######", "#..#..#", "#@.K..#", "####..#", "#.G...#", "#.....#", "#######"],
     maxTurns: 14,
     slotsA: 4,
     slotsB: 6,
@@ -278,7 +278,7 @@ export const LEVELS: Level[] = [
     briefing:
       "WALL on a MOVE socket means: if the next tile is blocked, run DISK B this turn instead. DISK B turns right, and on the following turn ALWAYS hands control back to A.",
     hint: "A is a single MOVE with WALL. B is a single TURN R with ALWAYS.",
-    rows: ["#####", "#@..#", "###.#", "#G..#", "#####"],
+    rows: ["#######", "#.....#", "#.@..##", "#.##..#", "#.G...#", "#...#.#", "#######"],
     maxTurns: 12,
     slotsA: 1,
     slotsB: 1,
@@ -295,7 +295,7 @@ export const LEVELS: Level[] = [
     briefing:
       "The beam is live on even turns. WAIT holds the tile. Cross the beam on an odd turn, then step off before the next even tick.",
     hint: "MOVE, WAIT, MOVE, MOVE. Do not stand on the beam when the turn counter is even.",
-    rows: ["#######", "#@.L.G#", "#######"],
+    rows: ["#######", "#.#L..#", "#..L..#", "#@.L.G#", "#..L..#", "#..L#.#", "#######"],
     maxTurns: 8,
     slotsA: 4,
     laserPhase: "even",
@@ -308,7 +308,7 @@ export const LEVELS: Level[] = [
     briefing:
       "The pit faults the run. ACTION on the floor switch closes it. After that, the pit is floor.",
     hint: "MOVE onto the switch, ACTION, then MOVE across and into the goal.",
-    rows: ["######", "#@S~G#", "######"],
+    rows: ["#######", "#..#..#", "#..~..#", "#@S~G.#", "#..~..#", "#..#..#", "#######"],
     maxTurns: 6,
     slotsA: 4,
     bridge: true,
@@ -321,7 +321,7 @@ export const LEVELS: Level[] = [
     briefing:
       "Stepping onto oil slides the unit one extra tile forward if that tile is open. The slide does not spend a socket.",
     hint: "Three MOVE instructions. The second one lands on oil and slides.",
-    rows: ["#######", "#@.o.G#", "#######"],
+    rows: ["#######", "#.#...#", "#..o..#", "#@.o.G#", "#.....#", "#...#.#", "#######"],
     maxTurns: 6,
     slotsA: 4,
     solution: { A: [MOVE, MOVE, MOVE] },
@@ -333,7 +333,7 @@ export const LEVELS: Level[] = [
     briefing:
       "ACTION on the cache loads a spring. The next MOVE, faced with a pit, leaps it and lands two tiles ahead. One charge.",
     hint: "MOVE onto the cache, ACTION, MOVE. The leap lands on the goal.",
-    rows: ["######", "#@C~G#", "######"],
+    rows: ["#######", "#..#..#", "#..~..#", "#@C~G.#", "#..~..#", "#..#..#", "#######"],
     maxTurns: 5,
     slotsA: 4,
     cacheItems: ["spring"],
@@ -346,7 +346,7 @@ export const LEVELS: Level[] = [
     briefing:
       "Tongs are already mounted. ACTION on a block picks it up. ACTION again sets it down on the tile in front, including a pressure plate. The plate opens the gate and keeps it open.",
     hint: "ACTION, MOVE, TURN R, ACTION, TURN L, MOVE. The plate is south of the block's tile. The open gate is the goal.",
-    rows: ["#####", "#@BQ#", "##P##"],
+    rows: ["#######", "#..#..#", "#..#..#", "#@BQ..#", "#.P#..#", "#..#..#", "#######"],
     maxTurns: 8,
     slotsA: 6,
     gear: { tongs: "ready" },
@@ -359,7 +359,7 @@ export const LEVELS: Level[] = [
     briefing:
       "The cache holds a breach cutter. ACTION loads it. ACTION again, facing the fragile wall, cuts it. Then the tile is floor.",
     hint: "MOVE, ACTION, ACTION, MOVE, MOVE.",
-    rows: ["######", "#@CFG#", "######"],
+    rows: ["#######", "#..#..#", "#..#..#", "#@CFG.#", "#..#..#", "#..#..#", "#######"],
     maxTurns: 7,
     slotsA: 5,
     cacheItems: ["cutter"],
@@ -372,7 +372,7 @@ export const LEVELS: Level[] = [
     briefing:
       "This beam is live every turn. Laser armor in the cache absorbs one hit and then shatters. The readout says ARMOR BROKEN and the run continues.",
     hint: "MOVE, ACTION, MOVE, MOVE. Take the armor before the beam.",
-    rows: ["######", "#@CLG#", "######"],
+    rows: ["#######", "#..L..#", "#..L..#", "#@CLG.#", "#..L..#", "#..L..#", "#######"],
     maxTurns: 6,
     slotsA: 4,
     laserPhase: "always",
@@ -386,7 +386,7 @@ export const LEVELS: Level[] = [
     briefing:
       "The amber pad overwrites socket 01 of the active disk with TURN R when the unit stands on it. Load two MOVE instructions. The chamber supplies the turn.",
     hint: "DISK A: MOVE, MOVE. Do not put the turn in yourself. Charge is limited.",
-    rows: ["#####", "#@.W#", "###G#", "#####"],
+    rows: ["#######", "#.....#", "#@.W#.#", "#.#G..#", "#.....#", "#..#..#", "#######"],
     maxTurns: 6,
     energy: 6,
     slotsA: 2,
@@ -400,10 +400,10 @@ export const LEVELS: Level[] = [
     briefing:
       "The sentry runs a fixed loop after your turn. You cannot enter its tile. Wait until it has stepped back into the alcove, cross on the quiet tick, then leave before it returns.",
     hint: "WAIT, WAIT, WAIT, WAIT, MOVE, MOVE.",
-    rows: ["##.###", "#@.G##", "######"],
+    rows: ["#######", "#.#...#", "##.#..#", "#@.G..#", "#.....#", "#..#..#", "#######"],
     maxTurns: 8,
     slotsA: 6,
-    enemies: [{ x: 2, y: 0, dir: "S", loop: ["MOVE", "TURN_R", "TURN_R", "MOVE", "WAIT"] }],
+    enemies: [{ x: 2, y: 2, dir: "S", loop: ["MOVE", "TURN_R", "TURN_R", "MOVE", "WAIT"] }],
     solution: { A: [WAIT, WAIT, WAIT, WAIT, MOVE, MOVE] },
   }),
 ];

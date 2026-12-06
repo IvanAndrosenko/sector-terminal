@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playTone, unlockAudio } from "./game/audio.ts";
-import { bootSim, padSlots, runInstant, stepBack, stepForward, viewOf, type Sim } from "./game/engine.ts";
+import { bootSim, padSlots, runInstant, stepBack, stepForward, upcomingSlot, viewOf, type Sim } from "./game/engine.ts";
 import { LEVELS } from "./game/levels.ts";
 import type { DiskId, Level, Slot } from "./game/types.ts";
 import { Field } from "./ui/Field.tsx";
@@ -183,41 +183,78 @@ export default function App() {
 
   const last = index >= LEVELS.length - 1;
 
+  const next = upcomingSlot(level, state);
+  const reset = () => {
+    setPlaying(false);
+    setSim(bootSim(level, authored));
+  };
+  const readout =
+    state.turn === 0
+      ? "READY"
+      : `T${String(state.turn).padStart(2, "0")} ${state.log}`;
+  const gear = [
+    state.energy !== null && `CHG ${state.energy}`,
+    state.hasKey && "KEY",
+    state.armor && "ARMOR",
+    state.spring > 0 && `SPRING ${state.spring}`,
+    state.cutter > 0 && `CUTTER ${state.cutter}`,
+    state.turbo > 0 && `TURBO ${state.turbo}`,
+    state.tongs === "ready" && "TONGS",
+    state.tongs === "holding" && "HOLDING",
+  ].filter(Boolean);
+
   return (
     <div className="app is-play" onPointerDown={unlockAudio}>
-      <div className="workspace">
-        <section className="stage-col">
-          <Field
-            level={level}
-            state={state}
-            showGhost={ghost}
-            heading={`${String(index + 1).padStart(2, "0")} ${level.name}`}
-            onIndex={() => {
-              setPlaying(false);
-              setPhase("index");
-            }}
-          />
-          <p className="status-line">
-            Turn {String(state.turn).padStart(2, "0")}/{String(level.maxTurns).padStart(2, "0")}
-            {" · "}
-            {state.robot.dir} {String.fromCharCode(65 + state.robot.x)}
-            {state.robot.y + 1}
-            {state.energy !== null && ` · CHG ${state.energy}`}
-            {state.hasKey && " · KEY"}
-            {state.armor && " · ARMOR"}
-            {state.spring > 0 && ` · SPRING ${state.spring}`}
-            {state.cutter > 0 && ` · CUTTER ${state.cutter}`}
-            {state.turbo > 0 && ` · TURBO ${state.turbo}`}
-            {state.tongs === "ready" && " · TONGS"}
-            {state.tongs === "holding" && " · HOLDING"}
-          </p>
-          <article className="brief">
-            <p className="kicker">Chamber log</p>
-            <p>{level.briefing}</p>
-          </article>
+      <div className="bezel">
+        <section className="stage" aria-label="Chamber view">
+          <header className="stage-head">
+            <h1>Retro Schematics</h1>
+            <span className="room-id">
+              {String(index + 1).padStart(2, "0")} {level.name}
+            </span>
+            <nav className="tools" aria-label="Chamber tools">
+              <button type="button" onClick={() => { setPlaying(false); setPhase("index"); }}>
+                Index
+              </button>
+              <button type="button" onClick={onHint} aria-expanded={hint > 0}>
+                {hint === 0 ? "Hint" : hint === 1 ? "Solve" : "Solved"}
+              </button>
+              <button type="button" onClick={reset}>
+                Reset
+              </button>
+              <button type="button" className={ghost ? "is-on" : ""} aria-pressed={ghost} onClick={() => setGhost((value) => !value)}>
+                Ghost
+              </button>
+              <button
+                type="button"
+                aria-pressed={muted}
+                onClick={() =>
+                  setMuted((value) => {
+                    mutedRef.current = !value;
+                    return !value;
+                  })
+                }
+              >
+                {muted ? "Muted" : "Sound"}
+              </button>
+            </nav>
+          </header>
+          <Field level={level} state={state} showGhost={ghost} />
+          <div className="readout" aria-live="polite">
+            <p className={`line ${state.outcome === "ERROR" ? "bad" : state.outcome === "WIN" ? "good" : ""}`}>
+              <span>{readout}</span>
+              <span className="meta">
+                TURN {String(state.turn).padStart(2, "0")}/{String(level.maxTurns).padStart(2, "0")} · {state.robot.dir}{" "}
+                {String.fromCharCode(65 + state.robot.x)}
+                {state.robot.y + 1}
+                {gear.length > 0 && ` · ${gear.join(" · ")}`}
+              </span>
+            </p>
+            <p className="brief">{hint > 0 ? `HINT: ${level.hint}` : level.briefing}</p>
+          </div>
           {state.outcome !== "RUNNING" && (
             <div className="stamp-wrap">
-              <div className={`stamp ${state.outcome === "WIN" ? "good" : "bad"}`} role="dialog">
+              <div className={`stamp ${state.outcome === "WIN" ? "good" : "bad"}`} role="dialog" aria-label={state.outcome === "WIN" ? "Chamber clear" : "Fault"}>
                 <p className="kicker">{state.outcome === "WIN" ? "Chamber clear" : "Fault"}</p>
                 <h2>{state.log}</h2>
                 {state.outcome === "WIN" ? (
@@ -231,16 +268,16 @@ export default function App() {
                         Next chamber
                       </button>
                     )}
-                    <button type="button" onClick={() => { setPlaying(false); setSim(bootSim(level, authored)); }}>
+                    <button type="button" className="chip" onClick={reset}>
                       Replay
                     </button>
                   </div>
                 ) : (
                   <div className="row">
-                    <button type="button" onClick={() => { setPlaying(false); setSim((current) => stepBack(current)); }}>
-                      Step −1
+                    <button type="button" className="chip" onClick={() => { setPlaying(false); setSim((current) => stepBack(current)); }}>
+                      Step back
                     </button>
-                    <button type="button" onClick={() => { setPlaying(false); setSim(bootSim(level, authored)); }}>
+                    <button type="button" className="chip" onClick={reset}>
                       Reset
                     </button>
                   </div>
@@ -256,6 +293,7 @@ export default function App() {
           authored={authored}
           live={sim.cursor > 0}
           selected={selected}
+          next={next}
           onSelect={(disk, socket) => setSelected({ disk, index: socket })}
           onCommand={(disk, socket, cmd) => {
             updateSlot(disk, socket, { cmd });
@@ -279,24 +317,9 @@ export default function App() {
             setPlaying(false);
             setSim((current) => stepBack(current));
           }}
-          onReset={() => {
-            setPlaying(false);
-            setSim(bootSim(level, authored));
-          }}
           playing={auto}
           speed={speed}
           onSpeed={setSpeed}
-          ghost={ghost}
-          onGhost={() => setGhost((value) => !value)}
-          hint={hint}
-          onHint={onHint}
-          muted={muted}
-          onMute={() =>
-            setMuted((value) => {
-              mutedRef.current = !value;
-              return !value;
-            })
-          }
         />
       </div>
     </div>
